@@ -467,13 +467,39 @@ const GERMLE_DATA = (() => {
   const slug = s => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
     .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
-  const MICROBES = RAW.map(r => ({
-    id: slug(r[0]),
-    name: r[0], de: r[1], type: TYPES[r[2]], typeCode: r[2], guild: r[3],
-    guildGroup: GUILDS[r[3]], substrate: r[4], substrateGroup: SUBSTRATES[r[4]],
-    oxygen: r[5], temp: r[6], habitat: r[7], habitatGroup: HABITATS[r[7]],
-    form: r[8], formGroup: FORMS[r[8]], rarity: r[9], fact: r[10],
-  }));
+  /* Deutsche Begriffe sind die Schlüssel; V() übersetzt sie für die Anzeige.
+     common/fact kommen aus data-en.js, sobald Englisch aktiv ist.           */
+  const EN = (typeof GERMLE_EN !== 'undefined') ? GERMLE_EN : {};
+  const isEn = () => (typeof I18N !== 'undefined' && I18N.get() === 'en');
+  const tr = t => (typeof V === 'function' ? V(t) : t);
+
+  const MICROBES = RAW.map(r => {
+    const en = EN[r[0]] || null;
+    return {
+      id: slug(r[0]),
+      name: r[0], deName: r[1], enName: en ? en[0] : r[1],
+      deFact: r[10], enFact: en ? en[1] : r[10],
+      typeCode: r[2], rarity: r[9],
+      deType: TYPES[r[2]], deGuild: r[3], deGuildGroup: GUILDS[r[3]],
+      deSubstrate: r[4], deSubstrateGroup: SUBSTRATES[r[4]],
+      deOxygen: r[5], deTemp: r[6], deHabitat: r[7], deHabitatGroup: HABITATS[r[7]],
+      deForm: r[8], deFormGroup: FORMS[r[8]],
+      // Angezeigte Felder folgen der aktiven Sprache
+      get de() { return isEn() ? this.enName : this.deName; },
+      get fact() { return isEn() ? this.enFact : this.deFact; },
+      get type() { return tr(this.deType); },
+      get guild() { return tr(this.deGuild); },
+      get guildGroup() { return tr(this.deGuildGroup); },
+      get substrate() { return tr(this.deSubstrate); },
+      get substrateGroup() { return tr(this.deSubstrateGroup); },
+      get oxygen() { return this.deOxygen === '—' ? '—' : tr(this.deOxygen); },
+      get temp() { return tr(this.deTemp); },
+      get habitat() { return tr(this.deHabitat); },
+      get habitatGroup() { return tr(this.deHabitatGroup); },
+      get form() { return tr(this.deForm); },
+      get formGroup() { return tr(this.deFormGroup); },
+    };
+  });
 
   /* Selbsttest der Vokabeln – Fehler landen in der Konsole */
   const seen = new Set();

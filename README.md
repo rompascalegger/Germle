@@ -1,5 +1,7 @@
 # Germle – Das tägliche Mikroben-Labor 🧫
 
+**Zweisprachig DE/EN.** Der Knopf `DE/EN` oben rechts schaltet die komplette Oberfläche *und* die Inhalte um: alle 323 Steckbriefe mit Trivialnamen und Fakten, die Fachbegriffe (Gilden, Nährböden, Lebensräume, Formen, Seltenheiten), 57 Errungenschaften und das Lexikon. Lateinische Namen bleiben wie sie sind. Beim ersten Besuch entscheidet die Browsersprache, danach die Wahl (`localStorage`). Der Spielstand ist sprachunabhängig – Gilden-Sets werden intern immer unter dem deutschen Schlüssel geführt.
+
 Ein webbasiertes Tagesspiel für **playle.io** (`germle.playle.io`). Jeden Tag liegen 3 unbekannte Proben in der Petrischale – Bakterien, Archaeen, Pilze und Viren. Bestimme sie, bevor die Kolonie die Schale sprengt. Ziel: **den Codex komplett füllen.**
 
 ## Spielen
@@ -41,7 +43,9 @@ Nach Änderungen die Versionsnummer `?v=` in `index.html` erhöhen, damit Browse
 
 | Datei | Inhalt |
 | --- | --- |
-| `js/data.js` | Mikroben-Datenbank, Gilden, Nährböden, Habitate, Formen, Seltenheiten |
+| `js/i18n.js` | Alle Oberflächentexte DE/EN (`T('key')`) und das Fachwörterbuch (`V('Begriff')`) |
+| `js/data-en.js` | Englische Trivialnamen und Fakten, nach lateinischem Namen verschlüsselt |
+| `js/data.js` | Mikroben-Datenbank, Gilden, Nährböden, Habitate, Formen, Seltenheiten. Deutsche Begriffe sind die Schlüssel (`deGuild`, `deHabitat` …), die angezeigten Felder sind Getter, die der aktiven Sprache folgen |
 | `js/achievements.js` | Errungenschaften: Bedingungen als `p(S)`-Funktionen, Stufen, Fortschritt |
 | `js/book.js` | Lexikon: Filter, Suche, Sortierung, Steckbriefe |
 | `js/game.js` | Spiellogik ohne DOM: Tag, Proben, Vergleich, XP, Streak, Gratisproben, Teilen. Alle Balancing-Werte in `CFG` |
@@ -54,10 +58,11 @@ Spielstand liegt in `localStorage` (`germle_v1`).
 
 ## Datenbank erweitern
 
-Neue Zeile im Array `RAW` in `js/data.js`:
+Neue Zeile im Array `RAW` in `js/data.js` – und denselben lateinischen Namen als Schlüssel in `js/data-en.js` (`"Name": ["common name", "fact."]`):
 
 ```js
 ['Lateinischer Name', 'Deutscher Name', 'B', 'Gilde', 'Nährboden', 'aerob', 'mesophil', 'Boden', 'Stäbchen', 3, 'Fakt.'],
 ```
 
 Typ `B`/`A`/`P`/`V`. Gilde, Nährboden, Habitat und Form müssen in den Tabellen oben in der Datei stehen – unbekannte Werte meldet die Konsole beim Laden.
+Neue Begriffe gehören zusätzlich ins Wörterbuch `VOC` in `js/i18n.js`, sonst erscheinen sie auf Englisch unübersetzt.

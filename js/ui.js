@@ -24,7 +24,7 @@
     $('lvlNum').textContent = lv.n;
     $('lvlTitle').textContent = lv.title;
     $('xpFill').style.width = (lv.frac * 100).toFixed(1) + '%';
-    $('pillLevel').title = `${S.xp} XP · noch ${lv.toNext} XP bis Level ${lv.n + 1}`;
+    $('pillLevel').title = T('xpLeft', S.xp, lv.toNext, lv.n + 1);
     $('streakNum').textContent = S.streak;
     $('tokenNum').textContent = S.tokens;
     $('pillTokens').classList.toggle('glow', S.tokens > 0);
@@ -45,7 +45,7 @@
       pips.push(pip(r, i + 1, false));
     }
     day.runs.filter(r => r.bonus || r.carried).forEach(r => pips.push(pip(r, '🎟', true)));
-    $('samplePips').innerHTML = `<span class="samples-lbl">Proben heute</span>` + pips.join('');
+    $('samplePips').innerHTML = `<span class="samples-lbl">${esc(T('samplesToday'))}</span>` + pips.join('');
     const m = G.S.meter;
     $('meterTrack').innerHTML = Array.from({ length: CFG.TOKEN_EVERY }, (_, i) => `<i class="${i < m ? 'on' : ''}"></i>`).join('');
     $('meterTxt').textContent = `${m}/${CFG.TOKEN_EVERY}`;
@@ -54,7 +54,7 @@
   function pip(r, label, bonus) {
     const st = !r ? 'free' : r.status;
     const ico = st === 'won' ? '✓' : st === 'lost' ? '☣' : st === 'active' ? '🧫' : label;
-    const tt = st === 'won' ? 'Entdeckt' : st === 'lost' ? 'Biohazard' : st === 'active' ? 'Läuft' : 'Verfügbar';
+    const tt = st === 'won' ? T('pipWon') : st === 'lost' ? T('pipLost') : st === 'active' ? T('pipActive') : T('pipFree');
     return `<span class="pip ${st}${bonus ? ' bonus' : ''}" title="${tt}">${ico}</span>`;
   }
 
@@ -76,7 +76,7 @@
 
     if (!run) {
       Dish.set({ mode: 'idle', tests: [], cracks: 0, growth: 0 });
-      $('dishLabel').textContent = 'Keine Probe';
+      $('dishLabel').textContent = T('dishNone');
       $('intCells').innerHTML = cells(CFG.INTEGRITY);
       $('hints').innerHTML = '';
       $('gridBody').innerHTML = '';
@@ -91,23 +91,24 @@
       growth: (CFG.INTEGRITY - run.integ) / CFG.INTEGRITY,
       cracks: run.integ <= 3 ? 4 - run.integ : 0, tests,
     });
-    $('dishLabel').innerHTML = run.status === 'won' ? `✓ ${esc(t.name)}`
-      : run.status === 'lost' ? `☣ Entkommen: ${esc(t.name)}`
-      : `Probe ${run.idx + 1}${run.bonus ? ' · Gratis' : ''} · unbekannt`;
+    $('dishLabel').innerHTML = run.status === 'won' ? T('dishWon', esc(t.name))
+      : run.status === 'lost' ? T('dishLost', esc(t.name))
+      : T('dishUnknown', run.idx + 1, run.bonus ? T('dishBonus') : '');
     $('intCells').innerHTML = cells(run.integ);
     $('intCells').parentElement.classList.toggle('danger', run.integ <= 2 && active);
 
     const hs = G.hints(run);
     const nMax = G.HINT_CATS.length;
-    $('hints').innerHTML = `<span class="hint-head">💡 Tipps <b>${G.hintCount(run)}</b>/${nMax}</span>` + hs.map(h => {
-      if (h.locked) return `<span class="hint locked"><small>${esc(h.k)}</small>${esc(h.v)}</span>`;
-      const f = h.filter ? ` data-act="hintfilter" data-f="${esc(JSON.stringify(h.filter))}" title="Im Lexikon nachschlagen"` : '';
+    $('hints').innerHTML = `<span class="hint-head">${T('hintsHead', G.hintCount(run), nMax)}</span>` + hs.map(h => {
+      if (h.locked) return `<span class="hint locked"><small>${esc(T('hintNext'))}</small>${esc(T('hintAfter'))}</span>`;
+      const f = h.filter ? ` data-act="hintfilter" data-f="${esc(JSON.stringify(h.filter))}" title="${esc(T('hintLookup'))}"` : '';
       const tag = h.filter ? 'button' : 'span';
-      return `<${tag} class="hint fresh${h.filter ? ' can' : ''}"${f}><small>${esc(h.k)}</small>${esc(h.v)}${h.filter ? '<i class="mag">🔎</i>' : ''}</${tag}>`;
+      return `<${tag} class="hint fresh${h.filter ? ' can' : ''}"${f}><small>${esc(I18N.cat(h.k))}</small>${esc(h.v)}${h.filter ? '<i class="mag">🔎</i>' : ''}</${tag}>`;
     }).join('');
 
     // Teststreifen
-    $('testList').innerHTML = tests.map(a => `<span class="tchip ${a.r}">${esc(a.s)} · ${a.r === 'strong' ? 'starkes Wachstum' : a.r === 'weak' ? 'schwaches Wachstum' : 'kein Wachstum'}</span>`).join('');
+    const testWord = r => r === 'strong' ? T('testStrong') : r === 'weak' ? T('testWeak') : T('testNone');
+    $('testList').innerHTML = tests.map(a => `<span class="tchip ${a.r}">${esc(V(a.s))} · ${esc(testWord(a.r))}</span>`).join('');
     fillTestSelect(tests.map(a => a.s));
 
     // Tabelle
@@ -136,7 +137,7 @@
     const groups = {};
     Object.entries(D.SUBSTRATES).forEach(([s, grp]) => (groups[grp] = groups[grp] || []).push(s));
     sel.innerHTML = Object.entries(groups).map(([grp, list]) =>
-      `<optgroup label="${esc(grp)}">${list.map(s => `<option value="${esc(s)}"${used.includes(s) ? ' disabled' : ''}>${esc(s)}${used.includes(s) ? ' ✓' : ''}</option>`).join('')}</optgroup>`).join('');
+      `<optgroup label="${esc(V(grp))}">${list.map(s => `<option value="${esc(s)}"${used.includes(s) ? ' disabled' : ''}>${esc(V(s))}${used.includes(s) ? ' ✓' : ''}</option>`).join('')}</optgroup>`).join('');
     if (prev && !used.includes(prev)) sel.value = prev;
     if (sel.selectedOptions[0] && sel.selectedOptions[0].disabled) {
       const first = [...sel.options].find(o => !o.disabled); if (first) sel.value = first.value;
@@ -151,21 +152,25 @@
     const left = G.samplesLeft(), tokens = G.S.tokens;
     const day = G.ensureDay();
     let html = '';
+    const de = I18N.get() === 'de';
     if (left > 0) {
-      html += `<div class="idle-cta"><h2>${day.runs.length ? 'Nächste Probe bereit' : 'Willkommen im Labor'}</h2>
-        <p>Noch <b>${left}</b> von ${CFG.SAMPLES_PER_DAY} Proben heute. Unentdeckte Mikroben warten …</p>
-        <button class="btn primary big" data-act="start">🧫 Probe ${day.runs.length + 1} entnehmen</button></div>`;
+      html += `<div class="idle-cta"><h2>${esc(day.runs.length ? T('nextReady') : T('welcome'))}</h2>
+        <p>${T('samplesLeft', left, CFG.SAMPLES_PER_DAY)}</p>
+        <button class="btn primary big" data-act="start">${T('takeSample', day.runs.length + 1)}</button></div>`;
     } else if (tokens > 0) {
-      html += `<div class="idle-cta"><h2>Alle Tagesproben verbraucht</h2>
-        <p>Du hast <b>${tokens}</b> Gratisprobe${tokens > 1 ? 'n' : ''}.</p>
-        <button class="btn gold big" data-act="start">🎟️ Gratisprobe einlösen</button></div>`;
+      const plural = tokens > 1 ? (de ? 'n' : 's') : '';
+      html += `<div class="idle-cta"><h2>${esc(T('allUsed'))}</h2>
+        <p>${T('haveTokens', tokens, plural)}</p>
+        <button class="btn gold big" data-act="start">${T('useToken')}</button></div>`;
     } else {
-      html += `<div class="idle-cta"><h2>Labor geschlossen</h2>
-        <p>Neue Proben in</p><div class="countdown" id="countdown">--:--:--</div>
-        <p class="muted">Gratis-Meter: ${G.S.meter}/${CFG.TOKEN_EVERY} – ${CFG.TOKEN_EVERY - G.S.meter} Entdeckung${CFG.TOKEN_EVERY - G.S.meter === 1 ? '' : 'en'} bis zur nächsten Gratisprobe.</p></div>`;
+      const rest = CFG.TOKEN_EVERY - G.S.meter;
+      const suffix = rest === 1 ? (de ? '' : 'y') : (de ? 'en' : 'ies');
+      html += `<div class="idle-cta"><h2>${esc(T('labClosed'))}</h2>
+        <p>${esc(T('newSamplesIn'))}</p><div class="countdown" id="countdown">--:--:--</div>
+        <p class="muted">${T('meterInfo', G.S.meter, CFG.TOKEN_EVERY, rest, suffix)}</p></div>`;
     }
     if (day.runs.some(r => r.status !== 'active')) {
-      html += `<div class="idle-actions"><button class="btn" data-act="share">📋 Ergebnis teilen</button><button class="btn" data-act="codex">📖 Codex</button></div>`;
+      html += `<div class="idle-actions"><button class="btn" data-act="share">${T('shareBtn')}</button><button class="btn" data-act="codex">${T('codexBtn')}</button></div>`;
     }
     if (DEV) html += `<div class="idle-actions dev"><button class="btn" data-act="dev-day">Dev: neuer Tag</button><button class="btn" data-act="dev-token">Dev: +Gratis</button><button class="btn" data-act="dev-reset">Dev: Reset</button></div>`;
     idle.innerHTML = html;
@@ -197,7 +202,7 @@
     Sfx.unlock();
     const res = G.guess(id);
     if (!res) return;
-    if (res.dup) { toast('Schon bestimmt.'); return; }
+    if (res.dup) { toast(T('guessDup')); return; }
     closeSuggest();
     $('guessInput').value = '';
     after(res);
@@ -208,7 +213,7 @@
     const s = $('testSel').value;
     const res = G.test(s);
     if (!res) return;
-    if (res.dup) { toast('Dieser Nährboden wurde schon getestet.'); return; }
+    if (res.dup) { toast(T('testDup')); return; }
     if (res.result === 'strong') Sfx.near(6); else if (res.result === 'weak') Sfx.near(2); else Sfx.wrong();
     after(res);
   }
@@ -218,14 +223,14 @@
     if (res.cmp && !res.won) {
       const hits = COLS.filter(k => res.cmp[k].s === 'hit').length;
       COLS.forEach((k, i) => setTimeout(() => res.cmp[k].s === 'hit' ? Sfx.near(i) : res.cmp[k].s === 'near' ? Sfx.click() : null, i * 90));
-      if (hits >= 5) toast('So nah! 🔬');
+      if (hits >= 5) toast(T('soNear'));
     }
     if (res.wrong || res.result) {
       Dish.bump(res.won === false ? 30 : 6);
       setTimeout(() => Sfx.grow(), 200);
       const run = viewRun();
       if (run && run.status === 'active' && run.integ <= 3) { setTimeout(() => Sfx.crack(), 350); document.body.classList.add('shake'); setTimeout(() => document.body.classList.remove('shake'), 400); }
-      if (run && run.status === 'active' && run.integ === 1) toast('⚠ Die Schale hält nur noch eine Aktion!', 'warn');
+      if (run && run.status === 'active' && run.integ === 1) toast(T('lastAction'), 'warn');
     }
     if (res.won === true) setTimeout(() => winSheet(res), 700);
     if (res.won === false) setTimeout(() => hazard(res), 500);
@@ -239,7 +244,7 @@
       const el = document.createElement('div');
       el.className = 'toast achv';
       el.style.setProperty('--tc', tier.color);
-      el.innerHTML = `<span class="ac-ico">${a.i}</span><span><small>Errungenschaft · ${esc(tier.name)}</small><b>${esc(a.t)}</b></span>`;
+      el.innerHTML = `<span class="ac-ico">${a.i}</span><span><small>${esc(T('achvToast', Achievements.tierName(a.tier)))}</small><b>${esc(Achievements.title(a))}</b></span>`;
       $('toasts').appendChild(el);
       Sfx.coin();
       setTimeout(() => el.classList.add('out'), 3200);
@@ -253,33 +258,43 @@
     Sfx.win(t.rarity);
     confetti(t.rarity >= 4 ? 220 : 90, rar.color);
     const rewards = res.rewards.map(r =>
-      r.kind === 'token' ? `<li class="rw token">🎟️ Gratisprobe erhalten! <small>${esc(r.why)}</small></li>`
-      : r.kind === 'guild' ? `<li class="rw">🏅 Gilde komplett: <b>${esc(r.name)}</b> <small>+${r.xp} XP</small></li>`
-      : `<li class="rw big">🏆 Gildengruppe komplett: <b>${esc(r.name)}</b> <small>+${r.xp} XP</small></li>`).join('');
+      r.kind === 'token' ? `<li class="rw token">${T('rwToken', esc(why(r.why)))}</li>`
+      : r.kind === 'guild' ? `<li class="rw">${T('rwGuild', esc(V(r.name)), r.xp)}</li>`
+      : `<li class="rw big">${T('rwGroup', esc(V(r.name)), r.xp)}</li>`).join('');
     openModal(`
       <div class="card rar${t.rarity}" style="--rar:${rar.color}">
-        <div class="card-top"><span class="tag">${res.isNew ? '✨ NEU ENTDECKT' : 'Erneut bestimmt'}</span><span class="rar-name">${'★'.repeat(t.rarity)} ${rar.name}</span></div>
+        <div class="card-top"><span class="tag">${esc(res.isNew ? T('newFind') : T('againFind'))}</span><span class="rar-name">${'★'.repeat(t.rarity)} ${esc(V(rar.name))}</span></div>
         <canvas class="micro" id="microCv" width="160" height="160"></canvas>
         <h2 class="latin">${esc(t.name)}</h2>
         <p class="de">${esc(t.de)}</p>
         ${attrs(t)}
         <p class="fact">💡 ${esc(t.fact)}</p>
-        ${res.perfect ? '<p class="perfect">🎯 VOLLTREFFER – beim ersten Versuch! XP ×2</p>' : ''}
+        ${res.perfect ? `<p class="perfect">${esc(T('perfectHit'))}</p>` : ''}
         <div class="xp-gain">+<span id="xpCount">0</span> XP</div>
         ${rewards ? `<ul class="rewards">${rewards}</ul>` : ''}
       </div>
-      <div class="sheet-actions"><button class="btn" data-act="codex">📖 Codex</button><button class="btn primary" data-act="close">Weiter</button></div>`, 'win');
+      <div class="sheet-actions"><button class="btn" data-act="codex">${T('codexBtn')}</button><button class="btn primary" data-act="close">${esc(T('next'))}</button></div>`, 'win');
     Micro.draw($('microCv'), t, colorOf(t));
     countUp($('xpCount'), res.xp);
     if (res.rewards.some(r => r.kind === 'token')) setTimeout(() => Sfx.coin(), 600);
-    if (res.levelUp) setTimeout(() => { Sfx.level(); toast(`⬆ Level ${res.levelUp.n}: ${res.levelUp.title}`, 'gold'); }, 1100);
+    if (res.levelUp) setTimeout(() => { Sfx.level(); toast(T('levelUp', res.levelUp.n, res.levelUp.title), 'gold'); }, 1100);
     renderTop();
   }
 
+  /* Belohnungsgrund kommt aus game.js als deutscher Rohtext */
+  function why(w) {
+    const m = /^(\d+)\s+Entdeckungen$/.exec(w);
+    if (m) return T('whyDiscoveries', m[1]);
+    const s = /^(\d+)\s+Tage in Folge$/.exec(w);
+    if (s) return T('whyStreak', s[1]);
+    return w;
+  }
+
   function attrs(t) {
-    const rows = [['Typ', t.type], ['Gilde', `${t.guild} <small>(${esc(t.guildGroup)})</small>`], ['Nährboden', esc(t.substrate)],
-      ['Sauerstoff', esc(t.oxygen === '—' ? 'wirtsabhängig' : t.oxygen)], ['Temperatur', esc(t.temp)], ['Habitat', esc(t.habitat)], ['Form', esc(t.form)]];
-    return `<dl class="attrs">${rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>`;
+    const rows = [[T('attrType'), esc(t.type)], [T('attrGuild'), `${esc(t.guild)} <small>(${esc(t.guildGroup)})</small>`],
+      [T('attrSubstrate'), esc(t.substrate)], [T('attrOxygen'), esc(t.oxygen === '—' ? T('hostDepShort') : t.oxygen)],
+      [T('attrTemp'), esc(t.temp)], [T('attrHabitat'), esc(t.habitat)], [T('attrForm'), esc(t.form)]];
+    return `<dl class="attrs">${rows.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${v}</dd></div>`).join('')}</dl>`;
   }
 
   function countUp(el, to) {
@@ -294,9 +309,9 @@
     Sfx.crack();
     Sfx.siren();
     if (navigator.vibrate) navigator.vibrate([200, 100, 200, 100, 400]);
-    $('hzReveal').innerHTML = `<p>Entkommene Mikrobe:</p><b>${esc(t.name)}</b><small>${esc(t.de)} · ${esc(t.guild)}</small>
-      ${res.rewards.length ? `<p class="hz-rw">${res.rewards.map(r => '🎟️ ' + esc(r.why) + ': Gratisprobe').join('<br>')}</p>` : ''}
-      <p class="hz-note">Sie bleibt unentdeckt und kann wieder auftauchen.</p>`;
+    $('hzReveal').innerHTML = `<p>${esc(T('hzEscaped'))}</p><b>${esc(t.name)}</b><small>${esc(t.de)} · ${esc(t.guild)}</small>
+      ${res.rewards.length ? `<p class="hz-rw">${res.rewards.map(r => T('hzReward', esc(why(r.why)))).join('<br>')}</p>` : ''}
+      <p class="hz-note">${esc(T('hzNote'))}</p>`;
     $('hazard').classList.add('on');
     $('hazard').setAttribute('aria-hidden', 'false');
     document.body.classList.add('alarm');
@@ -311,38 +326,39 @@
   }
 
   /* ---------------- Codex ---------------- */
-  function codex(filter = '') {
+  function codex() {
     const S = G.S;
     const groups = {};
-    D.MICROBES.forEach(m => (groups[m.guildGroup] = groups[m.guildGroup] || []).push(m));
+    D.MICROBES.forEach(m => (groups[m.deGuildGroup] = groups[m.deGuildGroup] || []).push(m));
     const total = D.MICROBES.length, found = Object.keys(S.discovered).length;
     const body = Object.entries(groups).map(([grp, list]) => {
       const got = list.filter(m => S.discovered[m.id]).length;
       const tiles = list.map(m => {
-        const d = S.discovered[m.id];
-        if (d) return `<button class="tile rar${m.rarity}" data-act="detail" data-id="${m.id}" style="--rar:${D.RARITY[m.rarity].color}"><b>${esc(m.name)}</b><small>${esc(m.guild)}</small></button>`;
-        return `<div class="tile locked${S.escaped[m.id] ? ' escaped' : ''}" title="${S.escaped[m.id] ? 'Entkommen' : 'Unentdeckt'}"><b>${S.escaped[m.id] ? '☣ ' : ''}???</b><small>${esc(m.guild)}</small></div>`;
+        if (S.discovered[m.id]) return `<button class="tile rar${m.rarity}" data-act="detail" data-id="${m.id}" style="--rar:${D.RARITY[m.rarity].color}"><b>${esc(m.name)}</b><small>${esc(m.guild)}</small></button>`;
+        return `<div class="tile locked${S.escaped[m.id] ? ' escaped' : ''}" title="${esc(S.escaped[m.id] ? T('tileEscaped') : T('tileUnknown'))}"><b>${S.escaped[m.id] ? '☣ ' : ''}???</b><small>${esc(m.guild)}</small></div>`;
       }).join('');
       return `<section class="cx-group" style="--gc:${D.GROUP_COLORS[grp]}">
-        <h3><i></i>${esc(grp)}<span>${got}/${list.length}${S.groupsDone[grp] ? ' 🏆' : ''}</span></h3>
+        <h3><i></i>${esc(V(grp))}<span>${got}/${list.length}${S.groupsDone[grp] ? ' 🏆' : ''}</span></h3>
         <div class="cx-bar"><i style="width:${(got / list.length * 100).toFixed(1)}%"></i></div>
         <div class="tiles">${tiles}</div></section>`;
     }).join('');
-    openModal(`<h2>📖 Codex <small>${found}/${total} · ${(found / total * 100).toFixed(1)} %</small></h2>
-      <p class="muted">Jede Kachel ist eine Mikrobe. Die Gilde ist sichtbar – die Art musst du in der Petrischale entdecken.</p>
+    openModal(`<h2>${T('codexHead', found, total, (found / total * 100).toFixed(1))}</h2>
+      <p class="muted">${esc(T('codexIntro'))}</p>
       <div class="cx-bar main"><i style="width:${(found / total * 100).toFixed(1)}%"></i></div>
       <div class="codex">${body}</div>
-      <div class="sheet-actions"><button class="btn" data-act="book">📚 Lexikon</button><button class="btn" data-act="achv">🏅 Errungenschaften</button><button class="btn primary" data-act="close">Schließen</button></div>`, 'wide');
+      <div class="sheet-actions"><button class="btn" data-act="book">${T('bookBtn')}</button><button class="btn" data-act="achv">${T('achvBtn')}</button><button class="btn primary" data-act="close">${esc(T('close'))}</button></div>`, 'wide');
   }
+
+  const dateStr = d => (I18N.get() === 'de' ? String(d).split('-').reverse().join('.') : String(d));
 
   function detail(id) {
     const m = G.byId[id], rar = D.RARITY[m.rarity], d = G.S.discovered[id];
     openModal(`<div class="card rar${m.rarity}" style="--rar:${rar.color}">
-        <div class="card-top"><span class="tag">Entdeckt am ${esc(d.d.split('-').reverse().join('.'))}</span><span class="rar-name">${'★'.repeat(m.rarity)} ${rar.name}</span></div>
+        <div class="card-top"><span class="tag">${esc(T('foundOn', dateStr(d.d)))}</span><span class="rar-name">${'★'.repeat(m.rarity)} ${esc(V(rar.name))}</span></div>
         <canvas class="micro" id="microCv" width="160" height="160"></canvas>
         <h2 class="latin">${esc(m.name)}</h2><p class="de">${esc(m.de)}</p>
         ${attrs(m)}<p class="fact">💡 ${esc(m.fact)}</p></div>
-      <div class="sheet-actions"><button class="btn" data-act="codex">◀ Codex</button><button class="btn primary" data-act="close">Schließen</button></div>`, 'win');
+      <div class="sheet-actions"><button class="btn" data-act="codex">${T('back')}</button><button class="btn primary" data-act="close">${esc(T('close'))}</button></div>`, 'win');
     Micro.draw($('microCv'), m, colorOf(m));
   }
 
@@ -352,63 +368,63 @@
     const byTier = { 1: [], 2: [], 3: [], 4: [] };
     Achievements.LIST.forEach(a => byTier[a.tier].push(a));
     const body = [4, 3, 2, 1].map(tier => {
-      const T = Achievements.TIERS[tier];
+      const tr = Achievements.TIERS[tier];
       const items = byTier[tier].map(a => {
         const st = Achievements.state(a, S);
         const when = S.achv && S.achv[a.id];
         const hide = a.secret && !st.cur;   // geheime Errungenschaft erst nach dem Fund zeigen
-        return `<li class="ac ${st.done ? 'done' : ''}${hide ? ' hidden-ac' : ''}" style="--tc:${T.color}">
+        return `<li class="ac ${st.done ? 'done' : ''}${hide ? ' hidden-ac' : ''}" style="--tc:${tr.color}">
           <span class="ac-ico">${st.done ? a.i : hide ? '❔' : '🔒'}</span>
-          <span class="ac-txt"><b>${hide ? 'Geheime Errungenschaft' : esc(a.t)}</b><small>${hide ? 'Im Labor versteckt – finde sie selbst.' : esc(a.d)}</small>
+          <span class="ac-txt"><b>${esc(hide ? T('secretAchv') : Achievements.title(a))}</b><small>${esc(hide ? T('secretAchvD') : Achievements.desc(a))}</small>
             <span class="ac-bar"><i style="width:${(st.frac * 100).toFixed(1)}%"></i></span></span>
-          <span class="ac-num">${st.done ? (when ? esc(String(when).split('-').reverse().join('.')) : '✓') : hide ? '???' : `${st.cur}/${a.goal}`}</span>
+          <span class="ac-num">${st.done ? (when ? esc(dateStr(when)) : '✓') : hide ? '???' : `${st.cur}/${a.goal}`}</span>
         </li>`;
       }).join('');
       const done = byTier[tier].filter(a => S.achv && S.achv[a.id]).length;
-      return `<section class="ac-group"><h3 style="--tc:${T.color}"><i></i>${T.name}<span>${done}/${byTier[tier].length}</span></h3><ul class="ac-list">${items}</ul></section>`;
+      return `<section class="ac-group"><h3 style="--tc:${tr.color}"><i></i>${esc(Achievements.tierName(tier))}<span>${done}/${byTier[tier].length}</span></h3><ul class="ac-list">${items}</ul></section>`;
     }).join('');
-    openModal(`<h2>🏅 Errungenschaften <small>${p.done}/${p.total}</small></h2>
+    openModal(`<h2>${T('achvHead', p.done, p.total)}</h2>
       <div class="cx-bar main"><i style="width:${(p.done / p.total * 100).toFixed(1)}%"></i></div>
       ${body}
-      <div class="sheet-actions"><button class="btn" data-act="book">📚 Lexikon</button><button class="btn primary" data-act="close">Schließen</button></div>`, 'wide');
+      <div class="sheet-actions"><button class="btn" data-act="book">${T('bookBtn')}</button><button class="btn primary" data-act="close">${esc(T('close'))}</button></div>`, 'wide');
   }
 
   /* ---------------- Anleitung & Statistik ---------------- */
   function help() {
-    const swatches = Object.entries(D.GROUP_COLORS).map(([k, c]) => `<span class="sw"><i style="background:${c}"></i>${esc(k)}</span>`).join('');
-    openModal(`<h2>🧫 So funktioniert Germle</h2>
+    const swatches = Object.entries(D.GROUP_COLORS).map(([k, c]) => `<span class="sw"><i style="background:${c}"></i>${esc(V(k))}</span>`).join('');
+    openModal(`<h2>${esc(T('helpHead'))}</h2>
       <ol class="howto">
-        <li><b>${CFG.SAMPLES_PER_DAY} Proben pro Tag.</b> Jede enthält eine unbekannte Mikrobe – Bakterium, Archaeon, Pilz oder Virus.</li>
-        <li><b>Bestimmen:</b> Rate eine Art. Sieben Spalten zeigen, wie nah du bist: 🟩 Treffer, 🟨 gleiche Gruppe oder Nachbarstufe, ⬛ falsch.</li>
-        <li><b>Nährboden-Test:</b> Trage ein Plättchen auf (z. B. Nitrat, Eisen(II), Sulfat, Licht). Starkes Wachstum = genau ihr Nährboden, schwach = gleiche Stoffgruppe. Viren wachsen nur auf ihrem Wirt.</li>
-        <li><b>Achtung:</b> Jede falsche Bestimmung und jeder Test kostet 1 Integrität. Bei 0 sprengt die Kolonie die Schale – <b>☣ BIOHAZARD ALARM</b>, die Probe ist verloren.</li>
-        <li><b>Tipps:</b> Der erste ist gratis, jede weitere Aktion deckt einen weiteren auf. Welche Kategorie du bekommst, ist Zufall – Typ, Gilde, Nährboden, Lebensraum, Form, Temperatur, Seltenheit oder Anfangsbuchstabe. Ein Klick auf den Tipp öffnet das <b>Lexikon</b>, schon danach gefiltert.</li>
+        <li>${T('help1', CFG.SAMPLES_PER_DAY)}</li>
+        <li>${T('help2')}</li>
+        <li>${T('help3')}</li>
+        <li>${T('help4')}</li>
+        <li>${T('help5')}</li>
       </ol>
-      <p class="muted">Die Gildengruppen und ihre Farben im Codex:</p>
+      <p class="muted">${esc(T('helpGroups'))}</p>
       <div class="swatches">${swatches}</div>
       <ul class="howto plain">
-        <li>🎟️ <b>Gratisprobe:</b> Alle ${CFG.TOKEN_EVERY} Entdeckungen und alle ${CFG.STREAK_TOKEN_EVERY} Tage Streak – max. ${CFG.TOKEN_MAX} lagerbar.</li>
-        <li>⭐ Seltene Mikroben bringen mehr XP. Restintegrität gibt Bonus, ein Volltreffer verdoppelt.</li>
-        <li>🏅 Komplette Gilden und Gildengruppen geben Extra-XP.</li>
-        <li>🎯 Ziel: den Codex mit allen ${D.MICROBES.length} Mikroben füllen.</li>
-        <li>📚 <b>Lexikon:</b> Nachschlagewerk aller ${D.MICROBES.length} Keime – such und filtere beim Bestimmen nach Gilde, Nährboden oder Lebensraum.</li>
-        <li>🏅 <b>Errungenschaften:</b> ${Achievements.LIST.length} Auszeichnungen von Bronze bis Platin.</li>
+        <li>${T('helpToken', CFG.TOKEN_EVERY, CFG.STREAK_TOKEN_EVERY, CFG.TOKEN_MAX)}</li>
+        <li>${T('helpXp')}</li>
+        <li>${T('helpSets')}</li>
+        <li>${T('helpGoal', D.MICROBES.length)}</li>
+        <li>${T('helpBook', D.MICROBES.length)}</li>
+        <li>${T('helpAchv', Achievements.LIST.length)}</li>
       </ul>
-      <div class="sheet-actions"><button class="btn primary" data-act="close">Los geht's</button></div>`);
+      <div class="sheet-actions"><button class="btn primary" data-act="close">${esc(T('helpGo'))}</button></div>`);
   }
 
   function stats() {
     const S = G.S, s = S.stats;
-    openModal(`<h2>📊 Laborbuch</h2>
+    openModal(`<h2>${esc(T('statsHead'))}</h2>
       <div class="stats">
-        <div><b>${S.streak}</b><small>Tage in Folge</small></div>
-        <div><b>${S.best}</b><small>Bester Streak</small></div>
-        <div><b>${s.wins}</b><small>Bestimmt</small></div>
-        <div><b>${s.losses}</b><small>Biohazards</small></div>
-        <div><b>${s.perfect}</b><small>Volltreffer</small></div>
-        <div><b>${S.xp}</b><small>XP gesamt</small></div>
+        <div><b>${S.streak}</b><small>${esc(T('statStreak'))}</small></div>
+        <div><b>${S.best}</b><small>${esc(T('statBest'))}</small></div>
+        <div><b>${s.wins}</b><small>${esc(T('statWins'))}</small></div>
+        <div><b>${s.losses}</b><small>${esc(T('statLosses'))}</small></div>
+        <div><b>${s.perfect}</b><small>${esc(T('statPerfect'))}</small></div>
+        <div><b>${S.xp}</b><small>${esc(T('statXp'))}</small></div>
       </div>
-      <div class="sheet-actions"><button class="btn primary" data-act="close">Schließen</button></div>`);
+      <div class="sheet-actions"><button class="btn primary" data-act="close">${esc(T('close'))}</button></div>`);
   }
 
   /* ---------------- Modal / Toast / Konfetti ---------------- */
@@ -459,8 +475,8 @@
 
   async function share() {
     const txt = G.shareText();
-    try { await navigator.clipboard.writeText(txt); toast('Ergebnis kopiert 📋'); }
-    catch (e) { openModal(`<h2>Ergebnis</h2><textarea class="share" readonly>${esc(txt)}</textarea><div class="sheet-actions"><button class="btn primary" data-act="close">Schließen</button></div>`); }
+    try { await navigator.clipboard.writeText(txt); toast(T('copied')); }
+    catch (e) { openModal(`<h2>${esc(T('result'))}</h2><textarea class="share" readonly>${esc(txt)}</textarea><div class="sheet-actions"><button class="btn primary" data-act="close">${esc(T('close'))}</button></div>`); }
   }
 
   /* ---------------- Vorschläge (Autocomplete) ---------------- */
@@ -471,7 +487,7 @@
     suggestions = G.search(q, used);
     selIdx = 0;
     const ul = $('suggest');
-    if (!suggestions.length) { ul.classList.remove('on'); ul.innerHTML = q.trim() ? '<li class="none">Keine Mikrobe gefunden</li>' : ''; if (q.trim()) ul.classList.add('on'); return; }
+    if (!suggestions.length) { ul.classList.remove('on'); ul.innerHTML = q.trim() ? `<li class="none">${esc(T('noMatch'))}</li>` : ''; if (q.trim()) ul.classList.add('on'); return; }
     ul.innerHTML = suggestions.map((m, i) => `<li role="option" data-id="${m.id}" class="${i === 0 ? 'sel' : ''}">
       <b>${esc(m.name)}</b><small>${esc(m.de)} · ${esc(m.type)}</small>${G.S.discovered[m.id] ? '<em>✓</em>' : ''}</li>`).join('');
     ul.classList.add('on');
@@ -515,7 +531,7 @@
     if (li) { e.preventDefault(); doGuess(li.dataset.id); }
   });
   $('guessInput').addEventListener('blur', () => setTimeout(closeSuggest, 120));
-  $('guessBtn').addEventListener('click', () => { if (suggestions[selIdx]) doGuess(suggestions[selIdx].id); else { updateSuggest(); toast('Wähle eine Mikrobe aus der Liste.'); } });
+  $('guessBtn').addEventListener('click', () => { if (suggestions[selIdx]) doGuess(suggestions[selIdx].id); else { updateSuggest(); toast(T('guessPick')); } });
   $('testBtn').addEventListener('click', doTest);
   $('hzBtn').addEventListener('click', endHazard);
   $('modal').addEventListener('click', e => { if (e.target === $('modal')) closeModal(); });
@@ -529,9 +545,9 @@
   function secretPress() {
     Sfx.unlock();
     const res = G.secret();
-    if (!res.ok) { toast('🔒 Der Schrank ist heute schon geplündert. Morgen wieder.'); Sfx.wrong(); return; }
+    if (!res.ok) { toast(T('secretUsed')); Sfx.wrong(); return; }
     Sfx.coin(); confetti(60, '#ffd23f');
-    toast(res.first ? '🕳️ Geheimfach entdeckt: Schwarzmarkt-Agarplatte!' : '🕳️ Schwarzmarkt-Agarplatte: +1 Probe', 'gold');
+    toast(res.first ? T('secretFound') : T('secretAgain'), 'gold');
     if (res.achv && res.achv.length) announce(res.achv, 1400);
     render();
     if (!G.current()) setTimeout(start, 700);
@@ -552,19 +568,76 @@
   $('pillCodex').addEventListener('click', codex);
   $('pillStreak').addEventListener('click', stats);
   $('pillLevel').addEventListener('click', stats);
-  $('pillTokens').addEventListener('click', () => toast(`🎟️ ${G.S.tokens} Gratisprobe(n). Gratis-Meter ${G.S.meter}/${CFG.TOKEN_EVERY}.`));
+  $('pillTokens').addEventListener('click', () => toast(T('tokenToast', G.S.tokens, G.S.meter, CFG.TOKEN_EVERY)));
   $('btnSound').addEventListener('click', () => { G.S.sound = !G.S.sound; Sfx.on = G.S.sound; G.save(); renderTop(); });
   $('brand').addEventListener('click', e => { e.preventDefault(); });
 
   let shownDay = G.dayKey();
   setInterval(() => {
     tickCountdown();
-    if (G.dayKey() !== shownDay) { shownDay = G.dayKey(); render(); toast('🌅 Neuer Tag – 3 frische Proben!', 'gold'); }
+    if (G.dayKey() !== shownDay) { shownDay = G.dayKey(); render(); toast(T('newDay'), 'gold'); }
   }, 1000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) render(); });
 
+  /* ---------------- Sprache ----------------
+     Alles, was fest im HTML steht, wird hier gesetzt; der Rest kommt aus render(). */
+  function applyStatic() {
+    const lang = I18N.get();
+    document.documentElement.lang = lang;
+    document.title = 'Germle – ' + (lang === 'de' ? 'Das tägliche Mikroben-Labor' : 'The Daily Microbe Lab');
+    const md = document.querySelector('meta[name=description]');
+    if (md) md.setAttribute('content', T('metaDesc'));
+    $('tagline').textContent = T('tagline');
+    $('pillLevel').setAttribute('title', T('lvlTitle'));
+    $('pillStreak').title = T('streakTitle');
+    $('pillTokens').title = T('tokensTitle');
+    $('pillCodex').title = T('codexTitle');
+    $('pillAchv').title = T('achvTitle');
+    $('btnBook').title = $('btnBook').ariaLabel = T('bookTitle');
+    $('btnHelp').title = $('btnHelp').ariaLabel = T('helpTitle');
+    $('btnSound').title = T('soundTitle');
+    $('btnLang').title = T('langTitle');
+    $('langNow').textContent = lang.toUpperCase();
+    $('langOther').textContent = lang === 'de' ? 'EN' : 'DE';
+    $('meterLbl').textContent = T('freeSample');
+    $('meterBox').title = T('freeHint');
+    $('intLbl').textContent = T('integrity');
+    $('integrityBox').setAttribute('aria-label', T('integrity'));
+    $('dish').setAttribute('aria-label', T('dishLabel'));
+    $('testLabel').textContent = T('testLabel');
+    $('testBtn').innerHTML = `${esc(T('testApply'))} <small>−1</small>`;
+    $('guessInput').placeholder = T('guessPlaceholder');
+    $('guessInput').setAttribute('aria-label', T('guessAria'));
+    $('guessBtn').textContent = T('guessBtn');
+    $('gridHead').innerHTML = [T('colMicrobe'), T('colType'), T('colGuild'), T('colSubstrate'),
+      T('colOxygen'), T('colTemp'), T('colHabitat'), T('colForm')].map(h => `<th>${esc(h)}</th>`).join('');
+    $('gridEmpty').textContent = T('gridEmpty');
+    $('legend').innerHTML = `<span><i class="c hit"></i>${esc(T('legHit'))}</span>
+      <span><i class="c near"></i>${esc(T('legNear'))}</span>
+      <span><i class="c miss"></i>${esc(T('legMiss'))}</span>
+      <span>${esc(T('legTemp'))}</span>`;
+    $('playleLink').innerHTML = T('morePlayle');
+    $('disclaimer').textContent = T('disclaimer');
+    $('secret').setAttribute('aria-label', T('secretAria'));
+    $('hzTitle').textContent = T('hzTitle');
+    $('hzSub').textContent = T('hzSub');
+    $('hzBtn').textContent = T('hzBtn');
+  }
+
+  function switchLang() {
+    I18N.toggle();
+    Book.reset();                 // Filterwerte sind sprachabhängig
+    lastRowCount = 0;             // Tabelle ohne Aufdeck-Animation neu zeichnen
+    applyStatic();
+    if ($('modal').classList.contains('on')) closeModal();
+    render();
+    Sfx.click();
+  }
+  $('btnLang').addEventListener('click', switchLang);
+
   /* ---------------- Start ---------------- */
   Sfx.on = G.S.sound;
+  applyStatic();
   Book.init(openModal);
   Dish.init($('dish'));
   // Nachrüsten: Errungenschaften, die ein alter Spielstand schon erfüllt

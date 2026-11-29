@@ -20,10 +20,6 @@ const Germle = (() => {
     SAVE_KEY: 'germle_v1',
   };
 
-  const TITLES = ['Praktikant:in', 'Laborant:in', 'Assistent:in', 'Mikrobiolog:in', 'Virolog:in',
-    'Mykolog:in', 'Doktorand:in', 'Postdoc', 'Laborleitung', 'Professor:in', 'Institutsleitung',
-    'Nobelpreisträger:in'];
-
   const byId = Object.fromEntries(D.MICROBES.map(m => [m.id, m]));
 
   /* ---------- Zeit & Zufall ---------- */
@@ -201,14 +197,14 @@ const Germle = (() => {
           S.meter = 0;
           if (S.tokens < CFG.TOKEN_MAX) { S.tokens++; out.rewards.push({ kind: 'token', why: `${CFG.TOKEN_EVERY} Entdeckungen` }); }
         }
-        // Gilden- und Gruppen-Sets
-        if (!S.guildsDone[t.guild] && D.MICROBES.filter(m => m.guild === t.guild).every(m => S.discovered[m.id])) {
-          S.guildsDone[t.guild] = true; xp += CFG.GUILD_BONUS;
-          out.rewards.push({ kind: 'guild', name: t.guild, xp: CFG.GUILD_BONUS });
+        // Gilden- und Gruppen-Sets – immer unter dem deutschen Schlüssel, sprachunabhängig
+        if (!S.guildsDone[t.deGuild] && D.MICROBES.filter(m => m.deGuild === t.deGuild).every(m => S.discovered[m.id])) {
+          S.guildsDone[t.deGuild] = true; xp += CFG.GUILD_BONUS;
+          out.rewards.push({ kind: 'guild', name: t.deGuild, xp: CFG.GUILD_BONUS });
         }
-        if (!S.groupsDone[t.guildGroup] && D.MICROBES.filter(m => m.guildGroup === t.guildGroup).every(m => S.discovered[m.id])) {
-          S.groupsDone[t.guildGroup] = true; xp += CFG.GROUP_BONUS;
-          out.rewards.push({ kind: 'group', name: t.guildGroup, xp: CFG.GROUP_BONUS });
+        if (!S.groupsDone[t.deGuildGroup] && D.MICROBES.filter(m => m.deGuildGroup === t.deGuildGroup).every(m => S.discovered[m.id])) {
+          S.groupsDone[t.deGuildGroup] = true; xp += CFG.GROUP_BONUS;
+          out.rewards.push({ kind: 'group', name: t.deGuildGroup, xp: CFG.GROUP_BONUS });
         }
       }
       const lvBefore = level().n;
@@ -265,10 +261,10 @@ const Germle = (() => {
     { k: 'Nährboden', v: m => m.substrate, f: m => ({ q: m.substrate }) },
     { k: 'Lebensraum', v: m => m.habitatGroup, f: m => ({ hab: m.habitatGroup }) },
     { k: 'Fundort', v: m => m.habitat, f: m => ({ q: m.habitat }) },
-    { k: 'Sauerstoff', v: m => (m.oxygen === '—' ? 'wirtsabhängig (Virus)' : m.oxygen), f: m => (m.oxygen === '—' ? { type: 'V' } : { ox: m.oxygen }) },
+    { k: 'Sauerstoff', v: m => (m.oxygen === '—' ? T('hostDependent') : m.oxygen), f: m => (m.oxygen === '—' ? { type: 'V' } : { ox: m.oxygen }) },
     { k: 'Temperatur', v: m => m.temp, f: m => ({ temp: m.temp }) },
     { k: 'Form', v: m => m.form, f: m => ({ form: m.form }) },
-    { k: 'Seltenheit', v: m => '★'.repeat(m.rarity) + ' ' + D.RARITY[m.rarity].name, f: m => ({ rar: String(m.rarity) }) },
+    { k: 'Seltenheit', v: m => '★'.repeat(m.rarity) + ' ' + V(D.RARITY[m.rarity].name), f: m => ({ rar: String(m.rarity) }) },
     { k: 'Anfangsbuchstabe', v: m => m.name[0] + ' …', f: null },
   ];
 
@@ -303,7 +299,7 @@ const Germle = (() => {
     let n = 1;
     while (S.xp >= xpFor(n + 1)) n++;
     const lo = xpFor(n), hi = xpFor(n + 1);
-    return { n, title: TITLES[Math.min(n - 1, TITLES.length - 1)], frac: (S.xp - lo) / (hi - lo), toNext: hi - S.xp };
+    return { n, title: I18N.levelTitle(n), frac: (S.xp - lo) / (hi - lo), toNext: hi - S.xp };
   }
 
   /* ---------- Suche ---------- */
@@ -328,8 +324,8 @@ const Germle = (() => {
     const lines = [`Germle ${d}.${m}.${y} 🧫`];
     day.runs.forEach((r, i) => {
       const t = byId[r.target];
-      const head = r.status === 'won' ? `✅ ${r.actions.length}/${CFG.INTEGRITY}` : r.status === 'lost' ? '☣️ Biohazard' : '⏳';
-      lines.push(`Probe ${i + 1}${r.bonus ? ' 🎟️' : ''}: ${head}${r.status === 'won' ? ' ' + '★'.repeat(t.rarity) : ''}`);
+      const head = r.status === 'won' ? `✅ ${r.actions.length}/${CFG.INTEGRITY}` : r.status === 'lost' ? '☣️ ' + T('shareHazard') : '⏳';
+      lines.push(`${T('shareSample')} ${i + 1}${r.bonus ? ' 🎟️' : ''}: ${head}${r.status === 'won' ? ' ' + '★'.repeat(t.rarity) : ''}`);
       r.actions.forEach(a => {
         if (a.k === 't') { lines.push(a.r === 'strong' ? '🧪🟩' : a.r === 'weak' ? '🧪🟨' : '🧪⬛'); return; }
         const c = compare(byId[a.id], t);

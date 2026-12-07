@@ -166,11 +166,14 @@ const Dish = (() => {
 
 /* ---------- Mikroskop: zeigt die Form einer entdeckten Mikrobe ---------- */
 const Micro = (() => {
-  function draw(canvas, m, color) {
-    const s = 160, d = Math.min(2, window.devicePixelRatio || 1);
-    canvas.width = s * d; canvas.height = s * d;
+  /* opts.px: feste Pixelgröße (z. B. für Kartenbilder), sonst 160 × Gerätepixel.
+     opts.transparent: Ecken außerhalb des Okulars durchsichtig statt schwarz. */
+  function draw(canvas, m, color, opts = {}) {
+    const s = 160, px = opts.px || s * Math.min(2, window.devicePixelRatio || 1), d = px / s;
+    canvas.width = px; canvas.height = px;
     const g = canvas.getContext('2d');
     g.setTransform(d, 0, 0, d, 0, 0);
+    if (opts.transparent) g.clearRect(0, 0, s, s);
     let seed = 0; for (const ch of m.id) seed = (seed * 31 + ch.charCodeAt(0)) >>> 0;
     const r = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
     // Helle Färbung -> Dunkelfeld, dunkle Färbung -> Hellfeld
@@ -179,7 +182,7 @@ const Micro = (() => {
     const dark = lum > 0.62;
     const bg = g.createRadialGradient(80, 80, 10, 80, 80, 80);
     bg.addColorStop(0, dark ? '#1c2a2c' : '#f8fbf3'); bg.addColorStop(1, dark ? '#070d0e' : '#b9c9be');
-    g.fillStyle = '#05090a'; g.fillRect(0, 0, s, s);
+    if (!opts.transparent) { g.fillStyle = '#05090a'; g.fillRect(0, 0, s, s); }
     g.beginPath(); g.arc(80, 80, 76, 0, 7); g.fillStyle = bg; g.fill();
     g.save(); g.beginPath(); g.arc(80, 80, 76, 0, 7); g.clip();
     g.fillStyle = color; g.strokeStyle = color; g.lineCap = 'round';
@@ -188,7 +191,7 @@ const Micro = (() => {
     for (let i = 0; i < N; i++) {
       const x = rnd(20, 140), y = rnd(20, 140), a = rnd(0, 6.28);
       g.save(); g.translate(x, y); g.rotate(a);
-      shape(g, m.form, rnd, color);
+      shape(g, m.deForm || m.form, rnd, color);   // fester deutscher Schlüssel, sprachunabhängig
       g.restore();
     }
     g.restore();

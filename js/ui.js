@@ -12,9 +12,7 @@
   const VAL = { type: 'type', guild: 'guild', substrate: 'substrate', oxygen: 'oxygen', temp: 'temp', habitat: 'habitat', form: 'form' };
   const seedOf = id => { let h = 7; for (const c of id) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h; };
   // Koloniefarbe ist Deko, kein Hinweis – sonst wäre die Gildengruppe gratis verraten
-  const PALETTE = ['#7be3a0', '#ffd166', '#ff8fa3', '#6ad0ff', '#c9a26b', '#b88bff',
-    '#5ff2e0', '#ff9f45', '#9fe6c1', '#e8c37a', '#ff6b8a', '#8ed1fc'];
-  const colorOf = m => PALETTE[seedOf(m.id) % PALETTE.length];
+  const colorOf = m => Cards.colorOf(m);
 
   let lastRowCount = 0, selIdx = 0, suggestions = [];
 
@@ -82,6 +80,7 @@
       $('gridBody').innerHTML = '';
       $('gridEmpty').hidden = false;
       lastRowCount = 0;
+      Book.refresh();
       return;
     }
     const t = G.byId[run.target];
@@ -117,6 +116,14 @@
     const fresh = rows.length > lastRowCount;
     $('gridBody').innerHTML = rows.slice().reverse().map((a, i) => row(G.byId[a.id], t, fresh && i === 0)).join('');
     lastRowCount = rows.length;
+    Book.refresh();   // Lexikon kennt Tipps, geratene Arten und den Bestimmen-Zustand
+  }
+
+  /* Filter-Patches der aufgedeckten Tipps – das Lexikon sortiert danach */
+  function hintFilters() {
+    const run = G.current();
+    if (!run) return [];
+    return G.hints(run).filter(h => !h.locked).map(h => h.filter || (h.k === 'Anfangsbuchstabe' ? { initial: h.v[0] } : null)).filter(Boolean);
   }
 
   const cells = n => Array.from({ length: CFG.INTEGRITY }, (_, i) => `<i class="${i < n ? 'ok' : 'gone'}"></i>`).join('');
@@ -253,31 +260,41 @@
   }
 
   /* ---------------- Gewinn ---------------- */
+  /* Glanzfarbe je Ausführung – für Strahlen und Partikel der Zeremonie */
+  const ED_COLOR = { normal: null, reverse: '#b8d4ff', color: '#ffc47a', holo: '#d8a0ff', secret: '#ff8ad8', ghost: '#ffffff' };
+
   function winSheet(res) {
     const t = res.target, rar = D.RARITY[t.rarity];
+    const ed = res.edition || 'normal', E = G.EDITION[ed];
+    const shiny = ed !== 'normal';
     Sfx.win(t.rarity);
-    confetti(t.rarity >= 4 ? 220 : 90, rar.color);
     const rewards = res.rewards.map(r =>
       r.kind === 'token' ? `<li class="rw token">${T('rwToken', esc(why(r.why)))}</li>`
       : r.kind === 'guild' ? `<li class="rw">${T('rwGuild', esc(V(r.name)), r.xp)}</li>`
       : `<li class="rw big">${T('rwGroup', esc(V(r.name)), r.xp)}</li>`).join('');
-    openModal(`
-      <div class="card rar${t.rarity}" style="--rar:${rar.color}">
-        <div class="card-top"><span class="tag">${esc(res.isNew ? T('newFind') : T('againFind'))}</span><span class="rar-name">${'★'.repeat(t.rarity)} ${esc(V(rar.name))}</span></div>
-        <canvas class="micro" id="microCv" width="160" height="160"></canvas>
-        <h2 class="latin">${esc(t.name)}</h2>
-        <p class="de">${esc(t.de)}</p>
-        ${attrs(t)}
-        <p class="fact">💡 ${esc(t.fact)}</p>
-        ${res.perfect ? `<p class="perfect">${esc(T('perfectHit'))}</p>` : ''}
-        <div class="xp-gain">+<span id="xpCount">0</span> XP</div>
-        ${rewards ? `<ul class="rewards">${rewards}</ul>` : ''}
-      </div>
-      <div class="sheet-actions"><button class="btn" data-act="codex">${T('codexBtn')}</button><button class="btn primary" data-act="close">${esc(T('next'))}</button></div>`, 'win');
-    Micro.draw($('microCv'), t, colorOf(t));
-    countUp($('xpCount'), res.xp);
-    if (res.rewards.some(r => r.kind === 'token')) setTimeout(() => Sfx.coin(), 600);
-    if (res.levelUp) setTimeout(() => { Sfx.level(); toast(T('levelUp', res.levelUp.n, res.levelUp.title), 'gold'); }, 1100);
+    const title = res.isNew ? T('zerNew') : (shiny && res.newEdition) ? T('zerNewEd', E.name) : T('zerAgain');
+    const html = `
+      ${shiny ? `<span class="zer-ed"><i class="pip-ed p-${ed}"></i>${esc(T('zerEdBonus', E.name, res.editionXp || 0))}</span>` : ''}
+      ${res.perfect ? `<p class="perfect">${esc(T('perfectHit'))}</p>` : ''}
+      <div class="xp-gain">+<span class="zer-xp">0</span> XP</div>
+      ${rewards ? `<ul class="rewards">${rewards}</ul>` : ''}
+      <div class="zer-aktionen"><button class="btn" data-zer="atlas">${T('codexBtn')}</button><button class="btn" data-zer="lex">${T('lupeToBook')}</button></div>`;
+    let then = null;
+    Cards.ceremony({
+      title: esc(title), sub: `${'★'.repeat(t.rarity)} ${esc(V(rar.name))} · <i>${esc(t.name)}</i>`, html,
+      card: { m: t, entry: G.S.cards[t.id], aus: ed },
+      color: ED_COLOR[ed] || rar.color, rarity: Math.min(5, Math.max(t.rarity, shiny ? E.rank : 1)),
+      onOpen: bg => {
+        countUp(bg.querySelector('.zer-xp'), res.xp);
+        bg.querySelectorAll('[data-zer]').forEach(b => b.addEventListener('click', () => { then = b.dataset.zer; bg.click(); }));
+      },
+    }).then(() => {
+      render();
+      if (then === 'atlas') atlas();
+      else if (then === 'lex') Book.focus({ q: t.name });
+    });
+    if (res.rewards.some(r => r.kind === 'token')) setTimeout(() => Sfx.coin(), 1200);
+    if (res.levelUp) setTimeout(() => { Sfx.level(); toast(T('levelUp', res.levelUp.n, res.levelUp.title), 'gold'); }, 1600);
     renderTop();
   }
 
@@ -326,40 +343,130 @@
   }
 
   /* ---------------- Codex ---------------- */
-  function codex() {
+  /* ---------------- Kartenatlas (ersetzt den Codex) ----------------
+     Gruppiert nach Gildengruppe = Sets. Kartengröße = Seltenheit.
+     Maus: Drüberfahren vergrößert und lässt schimmern, Klick öffnet die Lupe.
+     Touch: erster Tipp vergrößert, zweiter öffnet die Lupe (wie Shroomle). */
+  let atlasFilter = 'all';
+  function atlas() {
     const S = G.S;
+    const total = D.MICROBES.length, found = Object.keys(S.discovered).length;
     const groups = {};
     D.MICROBES.forEach(m => (groups[m.deGuildGroup] = groups[m.deGuildGroup] || []).push(m));
-    const total = D.MICROBES.length, found = Object.keys(S.discovered).length;
+    const shinyOf = m => S.cards[m.id] && G.bestEdition(S.cards[m.id]) !== 'normal';
+    const pass = m => atlasFilter === 'all' ? true : atlasFilter === 'missing' ? !S.discovered[m.id]
+      : atlasFilter === 'shiny' ? shinyOf(m) : m.typeCode === atlasFilter;
+    const count = key => Object.values(S.cards || {}).filter(c => c.aus && c.aus[key] > 0).length;
+    const chips = [['all', T('chipAll')], ['B', V('Bakterien')], ['A', V('Archaeen')], ['P', V('Pilze')], ['V', V('Viren')], ['missing', T('chipMissing')], ['shiny', T('chipShiny')]];
+    const legend = G.EDITIONS.slice(1).map(e => `<span class="ed-chip"><i class="pip-ed p-${e.key}"></i>${esc(e.name)} · ${esc(Cards.oneIn(e.p))} · ${esc(T('edCollected', count(e.key)))}</span>`).join('')
+      + `<span class="ed-chip">${esc(T('perfectFive'))}</span>`;
     const body = Object.entries(groups).map(([grp, list]) => {
+      const shown = list.filter(pass);
+      if (!shown.length) return '';
       const got = list.filter(m => S.discovered[m.id]).length;
-      const tiles = list.map(m => {
-        if (S.discovered[m.id]) return `<button class="tile rar${m.rarity}" data-act="detail" data-id="${m.id}" style="--rar:${D.RARITY[m.rarity].color}"><b>${esc(m.name)}</b><small>${esc(m.guild)}</small></button>`;
-        return `<div class="tile locked${S.escaped[m.id] ? ' escaped' : ''}" title="${esc(S.escaped[m.id] ? T('tileEscaped') : T('tileUnknown'))}"><b>${S.escaped[m.id] ? '☣ ' : ''}???</b><small>${esc(m.guild)}</small></div>`;
-      }).join('');
-      return `<section class="cx-group" style="--gc:${D.GROUP_COLORS[grp]}">
-        <h3><i></i>${esc(V(grp))}<span>${got}/${list.length}${S.groupsDone[grp] ? ' 🏆' : ''}</span></h3>
-        <div class="cx-bar"><i style="width:${(got / list.length * 100).toFixed(1)}%"></i></div>
-        <div class="tiles">${tiles}</div></section>`;
+      const cards = shown.map(m => S.discovered[m.id]
+        ? Cards.cardHTML(m, S.cards[m.id] || { n: 1, aus: { normal: 1 } }, { noBack: true })
+        : Cards.emptyCardHTML(m, !!S.escaped[m.id])).join('');
+      return `<section class="atlas-gruppe" style="--gc:${D.GROUP_COLORS[grp]}"><h3><i></i>${esc(V(grp))}${S.groupsDone[grp] ? ' 🏆' : ''}<small>${got}/${list.length}</small></h3><div class="atlas-raster">${cards}</div></section>`;
     }).join('');
-    openModal(`<h2>${T('codexHead', found, total, (found / total * 100).toFixed(1))}</h2>
-      <p class="muted">${esc(T('codexIntro'))}</p>
+    openModal(`<h2>${T('atlasHead', found, total, (found / total * 100).toFixed(1))}</h2>
+      <p class="muted">${esc(T('atlasIntro'))}</p>
       <div class="cx-bar main"><i style="width:${(found / total * 100).toFixed(1)}%"></i></div>
-      <div class="codex">${body}</div>
-      <div class="sheet-actions"><button class="btn" data-act="book">${T('bookBtn')}</button><button class="btn" data-act="achv">${T('achvBtn')}</button><button class="btn primary" data-act="close">${esc(T('close'))}</button></div>`, 'wide');
+      <div class="atlas-chips">${chips.map(([k, l]) => `<button class="atlas-chip${atlasFilter === k ? ' an' : ''}" data-atlas="${k}">${esc(l)}</button>`).join('')}</div>
+      <div class="ed-legende">${legend}</div>
+      <div class="atlas">${body || `<p class="muted">${esc(T('noEntry'))}</p>`}</div>
+      <div class="sheet-actions"><button class="btn" data-act="book">${T('bookBtn')}</button><button class="btn" data-act="achv">${T('achvBtn')}</button><button class="btn primary" data-act="close">${esc(T('close'))}</button></div>`, 'wide atlas-sheet');
+    $('sheet').querySelectorAll('[data-atlas]').forEach(b => b.addEventListener('click', () => { atlasFilter = b.dataset.atlas; Sfx.click(); atlas(); }));
+    $('sheet').querySelectorAll('.atlas-raster .karte').forEach(el => {
+      el.classList.add('statisch');
+      if (el.classList.contains('leer')) {
+        el.addEventListener('click', () => { Sfx.click(); el.animate([{ translate: '0' }, { translate: '-5px' }, { translate: '5px' }, { translate: '0' }], { duration: 260 }); });
+        return;
+      }
+      cardControl(el, () => lupe(el.dataset.id));
+    });
+  }
+
+  let activeCard = null;
+  function activate(el) {
+    if (activeCard && activeCard !== el) activeCard.classList.remove('aktiv');
+    activeCard = el;
+    const r = el.getBoundingClientRect();
+    const goal = Math.min(380, innerWidth * 0.78, (innerHeight - 140) / 1.4);
+    el.style.setProperty('--zoom', Math.max(1.15, Math.min(2.2, goal / r.width)).toFixed(3));
+    // Ursprung so wählen, dass die vergrößerte Karte im Bild bleibt
+    const ox = r.left < innerWidth * 0.25 ? 0 : r.right > innerWidth * 0.75 ? 100 : 50;
+    const oy = r.top < innerHeight * 0.3 ? 0 : r.bottom > innerHeight * 0.75 ? 100 : 50;
+    el.style.transformOrigin = `${ox}% ${oy}%`;
+    el.classList.add('aktiv');
+  }
+  function deactivate(el) { el.classList.remove('aktiv'); if (activeCard === el) activeCard = null; }
+  document.addEventListener('pointerdown', e => { if (activeCard && !activeCard.contains(e.target)) deactivate(activeCard); }, true);
+  function cardControl(el, openIt) {
+    Cards.bindTilt(el, { maxTilt: 14 });
+    let touch = false, wasActive = false, dragged = false, sx = 0, sy = 0;
+    el.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') activate(el); });
+    el.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') deactivate(el); });
+    el.addEventListener('pointerdown', e => {
+      touch = e.pointerType !== 'mouse';
+      wasActive = el.classList.contains('aktiv');
+      dragged = false; sx = e.clientX; sy = e.clientY;
+      if (touch && !wasActive) activate(el);
+    });
+    el.addEventListener('pointermove', e => { if (touch && Math.hypot(e.clientX - sx, e.clientY - sy) > 10) dragged = true; });
+    el.addEventListener('click', () => {
+      if (touch && (!wasActive || dragged)) return;
+      deactivate(el);
+      openIt();
+    });
   }
 
   const dateStr = d => (I18N.get() === 'de' ? String(d).split('-').reverse().join('.') : String(d));
 
-  function detail(id) {
-    const m = G.byId[id], rar = D.RARITY[m.rarity], d = G.S.discovered[id];
-    openModal(`<div class="card rar${m.rarity}" style="--rar:${rar.color}">
-        <div class="card-top"><span class="tag">${esc(T('foundOn', dateStr(d.d)))}</span><span class="rar-name">${'★'.repeat(m.rarity)} ${esc(V(rar.name))}</span></div>
-        <canvas class="micro" id="microCv" width="160" height="160"></canvas>
-        <h2 class="latin">${esc(m.name)}</h2><p class="de">${esc(m.de)}</p>
-        ${attrs(m)}<p class="fact">💡 ${esc(m.fact)}</p></div>
-      <div class="sheet-actions"><button class="btn" data-act="codex">${T('back')}</button><button class="btn primary" data-act="close">${esc(T('close'))}</button></div>`, 'win');
-    Micro.draw($('microCv'), m, colorOf(m));
+  /* ---------------- Kartenlupe: alle sechs Ausführungen, mit Anzahl oder Schloss ---------------- */
+  function lupe(id) {
+    const S = G.S, m = G.byId[id], d = S.discovered[id];
+    const c = S.cards[id] || { n: d ? 1 : 0, aus: d ? { normal: 1 } : {} };
+    const have = G.EDITIONS.filter(e => c.aus[e.key] > 0).length;
+    const chips = G.EDITIONS.map(e => {
+      const n = c.aus[e.key] || 0;
+      return `<button class="aus-chip${n ? ' hat' : ' fehlt'}" data-aus="${e.key}"><i class="pip-ed p-${e.key}"></i><span>${esc(e.name)}</span><b>${n ? '×' + n : '🔒'}</b></button>`;
+    }).join('');
+    openModal(`<div class="lupe"><div class="lupe-karte" id="lupeCard"></div><div class="lupe-info">
+        <h3>${esc(m.name)}</h3><p class="leise">${esc(m.de)} · ${esc(m.type)} · ${esc(m.guild)}</p>
+        <div class="lupe-werte"><div><b>${c.n}</b><span>${esc(T('lupeFinds'))}</span></div><div><b>${have}/${G.EDITIONS.length}</b><span>${esc(T('lupeEditions'))}</span></div><div><b>${d ? esc(dateStr(d.d)) : '—'}</b><span>${esc(T('lupeFound'))}</span></div></div>
+        ${attrs(m)}
+        <p class="fact">💡 ${esc(m.fact)}</p>
+        <div class="lupe-var" id="lupeVar">${chips}</div>
+        <p class="lupe-status" id="lupeStatus"></p>
+      </div></div>
+      <div class="sheet-actions"><button class="btn" data-act="codex">${T('back')}</button><button class="btn" data-act="lexshow" data-id="${id}">${T('lupeToBook')}</button><button class="btn primary" data-act="close">${esc(T('close'))}</button></div>`, 'lupe-sheet');
+    const show = key => {
+      const hat = c.aus[key] > 0;
+      $('lupeCard').replaceChildren(Cards.cardElement(m, c, { flippable: hat, maxTilt: 18, aus: key, locked: !hat, size: Cards.bigSize(140) }));
+      const e = G.EDITION[key];
+      $('lupeStatus').innerHTML = hat ? T('lupeHas', esc(e.name), c.aus[key]) : T('lupeMissing', esc(e.name), esc(Cards.oneIn(e.p)));
+      $('lupeVar').querySelectorAll('.aus-chip').forEach(b => b.classList.toggle('an', b.dataset.aus === key));
+      if (hat && key !== 'normal') Sfx.holo(key); else Sfx.click();
+    };
+    $('lupeVar').querySelectorAll('.aus-chip').forEach(b => b.addEventListener('click', () => show(b.dataset.aus)));
+    show(G.bestEdition(c));
+  }
+
+  /* Kompakter Probenstatus im Lexikon-Kopf: Integrität und das Ergebnis der letzten Bestimmung */
+  const COL_KEY = { type: 'colType', guild: 'colGuild', substrate: 'colSubstrate', oxygen: 'colOxygen', temp: 'colTemp', habitat: 'colHabitat', form: 'colForm' };
+  function lexStatus() {
+    const run = G.current();
+    if (!run) return '';
+    const t = G.byId[run.target];
+    const rows = run.actions.filter(a => a.k === 'g');
+    const last = rows[rows.length - 1];
+    let lastHtml = '';
+    if (last) {
+      const g = G.byId[last.id], c = G.compare(g, t);
+      lastHtml = `<span class="ls-last"><em>${esc(g.name)}</em>${COLS.map(k => `<i class="c ${c[k].s}" data-tip="${esc(T(COL_KEY[k]))}: ${esc(g[k])}"></i>`).join('')}</span>`;
+    }
+    return `<span class="ls-int" data-tip="${esc(T('integrity'))}">${cells(run.integ)}</span>${lastHtml}`;
   }
 
   /* ---------------- Errungenschaften ---------------- */
@@ -408,6 +515,7 @@
         <li>${T('helpSets')}</li>
         <li>${T('helpGoal', D.MICROBES.length)}</li>
         <li>${T('helpBook', D.MICROBES.length)}</li>
+        <li>${T('helpCards')}</li>
         <li>${T('helpAchv', Achievements.LIST.length)}</li>
       </ul>
       <div class="sheet-actions"><button class="btn primary" data-act="close">${esc(T('helpGo'))}</button></div>`);
@@ -507,11 +615,13 @@
     if (act !== 'close') Sfx.click();
     if (act === 'start') start();
     else if (act === 'share') share();
-    else if (act === 'codex') codex();
-    else if (act === 'book') Book.open(G.S);
-    else if (act === 'hintfilter') { try { Book.openWith(G.S, JSON.parse(b.dataset.f)); } catch (err) { Book.open(G.S); } }
+    else if (act === 'codex') atlas();
+    else if (act === 'book' || act === 'lexopen') { if ($('modal').classList.contains('on')) closeModal(); Book.open(); }
+    else if (act === 'lexshow') { const m = G.byId[b.dataset.id]; closeModal(); Book.focus({ q: m.name }); }
+    else if (act === 'todish') $('lab').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    else if (act === 'hintfilter') { try { Book.focus(JSON.parse(b.dataset.f)); } catch (err) { Book.open(); } }
     else if (act === 'achv') achievements();
-    else if (act === 'detail') detail(b.dataset.id);
+    else if (act === 'detail') lupe(b.dataset.id);
     else if (act === 'close') closeModal();
     else if (act === 'dev-day') { G.dev.newDay(); render(); }
     else if (act === 'dev-token') { G.dev.give(1); render(); }
@@ -563,9 +673,9 @@
   });
 
   $('btnHelp').addEventListener('click', help);
-  $('btnBook').addEventListener('click', () => Book.open(G.S));
+  $('btnBook').addEventListener('click', () => Book.open());
   $('pillAchv').addEventListener('click', achievements);
-  $('pillCodex').addEventListener('click', codex);
+  $('pillCodex').addEventListener('click', atlas);
   $('pillStreak').addEventListener('click', stats);
   $('pillLevel').addEventListener('click', stats);
   $('pillTokens').addEventListener('click', () => toast(T('tokenToast', G.S.tokens, G.S.meter, CFG.TOKEN_EVERY)));
@@ -597,6 +707,8 @@
     $('btnHelp').title = $('btnHelp').ariaLabel = T('helpTitle');
     $('btnSound').title = T('soundTitle');
     $('btnLang').title = T('langTitle');
+    $('lexLink').textContent = T('lexOpen');
+    $('lexicon').setAttribute('aria-label', T('lexTitle'));
     $('langNow').textContent = lang.toUpperCase();
     $('langOther').textContent = lang === 'de' ? 'EN' : 'DE';
     $('meterLbl').textContent = T('freeSample');
@@ -627,6 +739,7 @@
   function switchLang() {
     I18N.toggle();
     Book.reset();                 // Filterwerte sind sprachabhängig
+    Book.relabel();               // Lexikon in der neuen Sprache neu aufbauen
     lastRowCount = 0;             // Tabelle ohne Aufdeck-Animation neu zeichnen
     applyStatic();
     if ($('modal').classList.contains('on')) closeModal();
@@ -638,7 +751,17 @@
   /* ---------------- Start ---------------- */
   Sfx.on = G.S.sound;
   applyStatic();
-  Book.init(openModal);
+  Cards.initGlitter();
+  Cards.initTooltip();
+  Book.mount($('lexicon'), {
+    S: () => G.S,
+    run: () => G.current(),
+    hintFilters,
+    identify: id => doGuess(id),
+    showCard: id => lupe(id),
+    status: lexStatus,
+    toast: msg => toast(msg),
+  });
   Dish.init($('dish'));
   // Nachrüsten: Errungenschaften, die ein alter Spielstand schon erfüllt
   const pending = Achievements.check(G.S);

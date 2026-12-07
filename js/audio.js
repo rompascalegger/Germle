@@ -65,6 +65,24 @@ const Sfx = (() => {
       if (rarity >= 4) [7, 5, 7].forEach((n, i) => tone(notes[n] * 2, 0.3, { type: 'sine', vol: 0.18, at: 0.4 + i * 0.12 }));
     },
     coin() { tone(1318, 0.08, { type: 'square', vol: 0.12 }); tone(1760, 0.18, { type: 'square', vol: 0.12, at: 0.07 }); },
+    /* Karte enthüllen: Wischen + aufsteigende Tropfen je Seltenheit (wie Shroomle) */
+    card(rarity = 1) {
+      noise(0.35, { vol: 0.16, freq: 2600 });
+      const n = 2 + rarity;
+      for (let i = 0; i < n; i++) tone(notes[Math.min(i + rarity - 1, 7)], 0.6, { type: 'sine', vol: 0.2, at: 0.15 + i * 0.08 });
+      if (rarity >= 4) [0, 2, 4, 7].forEach((k, i) => tone(notes[k] * 2, 1.2, { type: 'triangle', vol: 0.07, at: 0.5 + i * 0.05 }));
+    },
+    /* Holo-Ausführungen: glitzernde Töne, Ghost Rare mit verhallten Hauchtönen (aus Cardle) */
+    holo(ed) {
+      if (ed === 'ghost') {
+        [[523, 0], [659, 0.12], [784, 0.3], [1046, 0.5]].forEach(([f, at]) => tone(f, 1.6, { type: 'sine', vol: 0.14, at }));
+        noise(1.2, { vol: 0.08, freq: 1800, at: 0.1 });
+        return;
+      }
+      const base = ed === 'secret' ? 784 : ed === 'holo' ? 659 : 523;
+      const steps = [0, 2, 4, 7, 9, 12, 14, 16];
+      for (let i = 0; i < (ed === 'secret' ? 8 : 5); i++) tone(base * 2 ** (steps[i] / 12), 0.45, { type: 'sine', vol: 0.15, at: i * 0.055 });
+    },
     level() { [0, 2, 4, 7].forEach((n, i) => tone(notes[n], 0.3, { type: 'sawtooth', vol: 0.12, at: i * 0.11 })); },
     siren() {
       if (!on || !ac() || sirenNodes) return;

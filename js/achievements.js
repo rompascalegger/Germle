@@ -14,6 +14,8 @@ const Achievements = (() => {
   /* Gruppen über die deutschen Schlüssel zählen – sprachunabhängig */
   const inGroup = g => m => m.deGuildGroup === g;
   const nGroup = g => M.filter(inGroup(g)).length;
+  /* Wie viele Karten der genannten Ausführungen insgesamt gezogen wurden */
+  const countEd = (S, keys) => Object.values(S.cards || {}).reduce((s, c) => s + keys.reduce((t, k) => t + ((c.aus && c.aus[k]) || 0), 0), 0);
 
   /* tier: 1 Bronze, 2 Silber, 3 Gold, 4 Platin */
   const LIST = [
@@ -82,6 +84,12 @@ const Achievements = (() => {
     { id: 'streak7', t: ['Laborwoche', 'Lab Week'], d: ['Erreiche einen Streak von 7 Tagen.', 'Reach a 7-day streak.'], i: '🔥', tier: 2, goal: 7, p: S => S.best },
     { id: 'streak30', t: ['Monat im Labor', 'A Month in the Lab'], d: ['Erreiche einen Streak von 30 Tagen.', 'Reach a 30-day streak.'], i: '🔥', tier: 4, goal: 30, p: S => S.best },
     { id: 'token3', t: ['Vorratskammer', 'Stockroom'], d: ['Horte 3 Gratisproben gleichzeitig.', 'Hold 3 free samples at once.'], i: '🎟️', tier: 2, goal: 3, p: S => S.stats.maxTokens || 0 },
+
+    // --- Karten ---
+    { id: 'shiny1', t: ['Erster Glanz', 'First Shine'], d: ['Ziehe deine erste Karte in einer besonderen Ausführung.', 'Draw your first card in a special edition.'], i: '✨', tier: 1, goal: 1, p: S => S.stats.shiny || 0 },
+    { id: 'shiny10', t: ['Glanzsammlung', 'Shiny Collection'], d: ['Ziehe 10 Karten in besonderen Ausführungen.', 'Draw 10 cards in special editions.'], i: '💫', tier: 3, goal: 10, p: S => S.stats.shiny || 0 },
+    { id: 'holo1', t: ['Regenbogen unterm Mikroskop', 'Rainbow Under the Lens'], d: ['Ziehe eine Holo-Karte oder besser.', 'Draw a Holo card or better.'], i: '🌈', tier: 3, goal: 1, p: S => countEd(S, ['holo', 'secret', 'ghost']) },
+    { id: 'ghost1', t: ['Geist in der Schale', 'Ghost in the Dish'], d: ['Ziehe eine Ghost-Rare-Karte.', 'Draw a Ghost Rare card.'], i: '👻', tier: 4, goal: 1, p: S => countEd(S, ['ghost']) },
 
     // --- Geheim ---
     { id: 'secret1', t: ['Schwarzmarkt-Agar', 'Black-Market Agar'], d: ['Finde den geheimen Knopf im Labor.', 'Find the secret button in the lab.'], i: '🕳️', tier: 2, goal: 1, secret: true, p: S => S.stats.secrets || 0 },

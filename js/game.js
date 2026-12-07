@@ -17,8 +17,26 @@ const Germle = (() => {
     XP_PER_INTEGRITY: 4,
     GUILD_BONUS: 30,
     GROUP_BONUS: 150,
+    PERFECT_EDITION_FACTOR: 5,  // Volltreffer: fünffache Chance auf seltene Ausführung
     SAVE_KEY: 'germle_v1',
   };
+
+  /* Kartenausführungen wie in Shroomle/Cardle. p = Chance pro Bestimmung,
+     von der seltensten her gewürfelt; xp = Bonus beim Ziehen. */
+  const EDITIONS = [
+    { key: 'normal', name: 'Normal', short: '', p: 1, xp: 0 },
+    { key: 'reverse', name: 'Reverse Holo', short: 'RH', p: 1 / 20, xp: 10 },
+    { key: 'color', name: 'Color Rare', short: 'CR', p: 1 / 40, xp: 20 },
+    { key: 'holo', name: 'Holo', short: 'H', p: 1 / 80, xp: 40 },
+    { key: 'secret', name: 'Secret Rare', short: 'SR', p: 1 / 300, xp: 120 },
+    { key: 'ghost', name: 'Ghost Rare', short: 'GR', p: 1 / 1000, xp: 400 },
+  ];
+  const EDITION = Object.fromEntries(EDITIONS.map((e, i) => [e.key, { ...e, rank: i }]));
+  function rollEdition(factor = 1, r = Math.random) {
+    for (let i = EDITIONS.length - 1; i > 0; i--) if (r() < Math.min(0.9, EDITIONS[i].p * factor)) return EDITIONS[i].key;
+    return 'normal';
+  }
+  const bestEdition = c => [...EDITIONS].reverse().find(e => c && c.aus && c.aus[e.key] > 0)?.key || 'normal';
 
   const byId = Object.fromEntries(D.MICROBES.map(m => [m.id, m]));
 
@@ -48,8 +66,8 @@ const Germle = (() => {
   const fresh = () => ({
     v: 1, xp: 0, tokens: 0, meter: 0, streak: 0, best: 0, lastPlay: null,
     discovered: {}, escaped: {}, guildsDone: {}, groupsDone: {},
-    stats: { wins: 0, losses: 0, perfect: 0, tests: 0, clean: 0, maxTokens: 0, secrets: 0 },
-    achv: {}, secretDay: null,
+    stats: { wins: 0, losses: 0, perfect: 0, tests: 0, clean: 0, maxTokens: 0, secrets: 0, shiny: 0 },
+    achv: {}, secretDay: null, cards: {},
     day: null, sound: true, seenHelp: false,
   });
   let S = load();
@@ -65,6 +83,11 @@ const Germle = (() => {
         const s = Object.assign(f, old);
         s.stats = stats;
         s.achv = s.achv || {};
+        // Karten nachrüsten: jede schon entdeckte Mikrobe bekommt ihre Normal-Karte
+        s.cards = s.cards || {};
+        Object.keys(s.discovered || {}).forEach(id => {
+          if (!s.cards[id]) s.cards[id] = { n: 1, aus: { normal: 1 } };
+        });
         return s;
       }
     } catch (e) { /* defekter Spielstand -> neu */ }
@@ -207,6 +230,19 @@ const Germle = (() => {
           out.rewards.push({ kind: 'group', name: t.deGuildGroup, xp: CFG.GROUP_BONUS });
         }
       }
+      // Karte ziehen: jede Bestimmung würfelt eine Ausführung, Volltreffer mit fünffacher Chance
+      const card = S.cards[t.id] || (S.cards[t.id] = { n: 0, aus: {} });
+      const ed = rollEdition(out.perfect ? CFG.PERFECT_EDITION_FACTOR : 1);
+      out.edition = ed;
+      run.edition = ed;
+      out.newEdition = !card.aus[ed];
+      card.n++;
+      card.aus[ed] = (card.aus[ed] || 0) + 1;
+      if (ed !== 'normal') {
+        xp += EDITION[ed].xp;
+        out.editionXp = EDITION[ed].xp;
+        S.stats.shiny = (S.stats.shiny || 0) + 1;
+      }
       const lvBefore = level().n;
       S.xp += xp;
       out.xp = xp;
@@ -325,7 +361,8 @@ const Germle = (() => {
     day.runs.forEach((r, i) => {
       const t = byId[r.target];
       const head = r.status === 'won' ? `✅ ${r.actions.length}/${CFG.INTEGRITY}` : r.status === 'lost' ? '☣️ ' + T('shareHazard') : '⏳';
-      lines.push(`${T('shareSample')} ${i + 1}${r.bonus ? ' 🎟️' : ''}: ${head}${r.status === 'won' ? ' ' + '★'.repeat(t.rarity) : ''}`);
+      const shiny = r.edition && r.edition !== 'normal' ? ` ✨${EDITION[r.edition].name}` : '';
+      lines.push(`${T('shareSample')} ${i + 1}${r.bonus ? ' 🎟️' : ''}: ${head}${r.status === 'won' ? ' ' + '★'.repeat(t.rarity) + shiny : ''}`);
       r.actions.forEach(a => {
         if (a.k === 't') { lines.push(a.r === 'strong' ? '🧪🟩' : a.r === 'weak' ? '🧪🟨' : '🧪⬛'); return; }
         const c = compare(byId[a.id], t);
@@ -355,5 +392,6 @@ const Germle = (() => {
     CFG, D, byId, get S() { return S; }, save, ensureDay, current, samplesLeft, canStart,
     startSample, guess, test, compare, hints, hintCount, HINT_CATS, secret, secretReady,
     level, search, shareText, msToMidnight, dev, dayKey,
+    EDITIONS, EDITION, rollEdition, bestEdition,
   };
 })();
